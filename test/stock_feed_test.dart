@@ -9,7 +9,7 @@ void main() {
     final feed = StockFeed(random: Random(1));
     expect(formatQuoteLine(feed.quotes[0]), '住友ベークライト 7850円 +0.00%');
     expect(formatQuoteLine(feed.quotes[1]), 'キオクシア 9623円 +0.00%');
-    expect(feed.quotesWorthSpeaking(), isEmpty);
+    expect(formatQuotesSpeech(feed.quotes), 'すみともベークライト、7850円。キオクシア、9623円');
   });
 
   test('歩み値は前日比±3%の範囲に収まる', () {
@@ -53,24 +53,13 @@ void main() {
     }
   });
 
-  test('小さい変動では読み上げず、前回読んだ価格から1%以上動いた銘柄だけ読む', () {
-    final symbol = kHackathonSymbols.first;
-    final feed = StockFeed(random: Random(1), symbols: [symbol]);
-    feed.quotes = [Quote(symbol: symbol, priceYen: symbol.basePriceYen + 1)];
-    expect(feed.quotesWorthSpeaking(), isEmpty);
-
-    final halfPercent =
-        symbol.basePriceYen + (symbol.basePriceYen * 0.005).round();
-    feed.quotes = [Quote(symbol: symbol, priceYen: halfPercent)];
-    expect(feed.quotesWorthSpeaking(), isEmpty);
-
-    final jumped = symbol.basePriceYen + speakThresholdYen(symbol.basePriceYen);
-    feed.quotes = [Quote(symbol: symbol, priceYen: jumped)];
-    final spoken = feed.quotesWorthSpeaking();
-    expect(spoken, hasLength(1));
-    expect(formatQuoteSpeech(spoken.single), contains('住友ベークライト'));
-
-    feed.markSpoken(spoken);
-    expect(feed.quotesWorthSpeaking(), isEmpty);
+  test('読み上げ文は銘柄名と現在値だけで、閾値では黙らない', () {
+    final feed = StockFeed(random: Random(1));
+    feed.quotes = [
+      Quote(symbol: kHackathonSymbols[0], priceYen: 7851),
+      Quote(symbol: kHackathonSymbols[1], priceYen: 9620),
+    ];
+    expect(formatQuotesSpeech(feed.quotes), 'すみともベークライト、7851円。キオクシア、9620円');
+    expect(kSpeechInterval, const Duration(seconds: 30));
   });
 }

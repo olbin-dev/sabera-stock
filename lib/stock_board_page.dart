@@ -25,11 +25,10 @@ class _StockBoardPageState extends State<StockBoardPage> {
   StreamSubscription<GlassConnectionState>? _connectionSub;
   Timer? _timer;
   int _timerGeneration = 0;
-  bool _holdFirstSpeech = false;
+  int _ticksSinceSpeech = 0;
 
   GlassConnectionState _connection = GlassConnectionState.disconnected;
   bool _running = false;
-  bool _speechEnabled = false;
   bool _scanning = false;
   bool _teleprompterReady = false;
   String? _error;
@@ -77,27 +76,23 @@ class _StockBoardPageState extends State<StockBoardPage> {
       _running = true;
       _error = null;
     });
-    _holdFirstSpeech = true;
-    _feed.markSpoken(_feed.quotes);
+    _speakQuotes();
     _pushToGlasses();
     _startTicker();
   }
 
   void _startTicker() {
     _stopTicker();
+    _ticksSinceSpeech = 0;
     final generation = _timerGeneration;
     _timer = Timer.periodic(kQuoteUpdateInterval, (_) {
       if (!mounted || !_running || generation != _timerGeneration) return;
       _feed.step();
-      final skipSpeech = _holdFirstSpeech;
-      _holdFirstSpeech = false;
-      final List<Quote> spoken =
-          _speechEnabled && !skipSpeech
-              ? _feed.quotesWorthSpeaking()
-              : <Quote>[];
-      if (spoken.isNotEmpty) {
-        _feed.markSpoken(spoken);
-        _speaker.speak(spoken.map(formatQuoteSpeech).join('。'));
+      _ticksSinceSpeech++;
+      if (_ticksSinceSpeech >=
+          kSpeechInterval.inSeconds ~/ kQuoteUpdateInterval.inSeconds) {
+        _ticksSinceSpeech = 0;
+        _speakQuotes();
       }
       setState(() {});
       _pushToGlasses();
@@ -108,6 +103,11 @@ class _StockBoardPageState extends State<StockBoardPage> {
     _timerGeneration++;
     _timer?.cancel();
     _timer = null;
+    _ticksSinceSpeech = 0;
+  }
+
+  void _speakQuotes() {
+    _speaker.speak(formatQuotesSpeech(_feed.quotes));
   }
 
   Future<void> _pushToGlasses() async {
@@ -169,16 +169,6 @@ class _StockBoardPageState extends State<StockBoardPage> {
           FilledButton(
             onPressed: _toggleRunning,
             child: Text(_running ? '停止' : '開始'),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('読み上げ'),
-            subtitle: const Text('前回読んだ価格から1%以上動いた銘柄だけ読みます'),
-            value: _speechEnabled,
-            onChanged: (enabled) {
-              setState(() => _speechEnabled = enabled);
-              if (!enabled) _speaker.stop();
-            },
           ),
           const Divider(height: 32),
           Text(

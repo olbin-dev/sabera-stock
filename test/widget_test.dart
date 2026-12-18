@@ -11,6 +11,7 @@ import 'package:sabera_app_sdk_flutter_sample/stock_board_page.dart';
 
 class _FakeSpeaker implements QuoteSpeaker {
   final spoken = <String>[];
+  var stopCount = 0;
 
   @override
   Future<void> speak(String text) async {
@@ -18,7 +19,9 @@ class _FakeSpeaker implements QuoteSpeaker {
   }
 
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async {
+    stopCount++;
+  }
 }
 
 void main() {
@@ -64,21 +67,20 @@ void main() {
     expect(find.textContaining('住友ベークライト'), findsOneWidget);
   });
 
-  testWidgets('開始後は5秒ごとに1回だけ更新し、最初の読み上げはしない', (tester) async {
+  testWidgets('開始直後に2銘柄を読み、その後は30秒ごとに現在値を読む', (tester) async {
     final feed = StockFeed(random: Random(1));
     final speaker = _FakeSpeaker();
     await tester.pumpWidget(
       MaterialApp(home: StockBoardPage(feed: feed, speaker: speaker)),
     );
 
-    await tester.tap(find.text('読み上げ'));
-    await tester.pump();
     await tester.tap(find.text('開始'));
     await tester.pump();
+    expect(speaker.spoken, ['すみともベークライト、7850円。キオクシア、9623円']);
 
     final started = [for (final quote in feed.quotes) quote.priceYen];
     await tester.pump(kQuoteUpdateInterval);
-    expect(speaker.spoken, isEmpty);
+    expect(speaker.spoken, hasLength(1));
     for (var i = 0; i < feed.quotes.length; i++) {
       final quote = feed.quotes[i];
       expect(
@@ -87,20 +89,15 @@ void main() {
       );
     }
 
-    final symbol = feed.quotes.first.symbol;
-    feed.quotes = [
-      Quote(
-        symbol: symbol,
-        priceYen:
-            symbol.basePriceYen +
-            speakThresholdYen(symbol.basePriceYen) +
-            maxStepYen(symbol.basePriceYen),
-      ),
-      feed.quotes[1],
-    ];
-    await tester.pump(kQuoteUpdateInterval);
-    expect(speaker.spoken, isNotEmpty);
-    expect(speaker.spoken.single, contains('住友ベークライト'));
+    await tester.pump(kSpeechInterval - kQuoteUpdateInterval);
+    expect(speaker.spoken, hasLength(2));
+    expect(speaker.spoken.last, formatQuotesSpeech(feed.quotes));
+
+    await tester.tap(find.text('停止'));
+    await tester.pump();
+    expect(speaker.stopCount, 1);
+    await tester.pump(kSpeechInterval);
+    expect(speaker.spoken, hasLength(2));
   });
 
   testWidgets('グラス未接続でも接続ボタンから選択ダイアログを開ける', (tester) async {

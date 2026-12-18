@@ -25,10 +25,11 @@ String formatChangePercent(double ratio) {
 }
 
 String formatQuoteSpeech(Quote quote) {
-  final pct = quote.changeRatio * 100;
-  final direction = pct >= 0 ? 'プラス' : 'マイナス';
-  final magnitude = pct.abs().toStringAsFixed(1);
-  return '${quote.symbol.name}、${quote.priceYen}円、前日比$direction$magnitudeパーセント';
+  return '${quote.symbol.speechName}、${quote.priceYen}円';
+}
+
+String formatQuotesSpeech(Iterable<Quote> quotes) {
+  return quotes.map(formatQuoteSpeech).join('。');
 }
 
 /// 基準価格から始まるダミー歩み値。5秒ごとに小さく動き、前日比は ±3% に収まる。
@@ -40,15 +41,11 @@ class StockFeed {
       for (final symbol in _symbols)
         Quote(symbol: symbol, priceYen: symbol.basePriceYen),
     ];
-    _lastSpokenYen = {
-      for (final symbol in _symbols) symbol.code: symbol.basePriceYen,
-    };
   }
 
   final Random _random;
   final List<StockSymbol> _symbols;
   late List<Quote> quotes;
-  late final Map<String, int> _lastSpokenYen;
 
   Duration nextDelay() => kQuoteUpdateInterval;
 
@@ -59,20 +56,6 @@ class StockFeed {
     ];
   }
 
-  /// 直前に読んだ価格から一定以上動いた銘柄だけを返す。読んだあとに [markSpoken] する。
-  List<Quote> quotesWorthSpeaking() {
-    return [
-      for (final quote in quotes)
-        if (_movedEnough(quote)) quote,
-    ];
-  }
-
-  void markSpoken(Iterable<Quote> spoken) {
-    for (final quote in spoken) {
-      _lastSpokenYen[quote.symbol.code] = quote.priceYen;
-    }
-  }
-
   int _nextPrice(Quote quote) {
     final base = quote.symbol.basePriceYen;
     final maxStep = maxStepYen(base);
@@ -81,11 +64,5 @@ class StockFeed {
     final low = dayLowYen(base);
     final high = dayHighYen(base);
     return next.clamp(low, high);
-  }
-
-  bool _movedEnough(Quote quote) {
-    final last = _lastSpokenYen[quote.symbol.code] ?? quote.symbol.basePriceYen;
-    return (quote.priceYen - last).abs() >=
-        speakThresholdYen(quote.symbol.basePriceYen);
   }
 }

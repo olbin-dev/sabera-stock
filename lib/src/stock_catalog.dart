@@ -1,6 +1,6 @@
 /// ハッカソン当日の朝に、金曜日の終値へ差し替える基準価格。
-const int kSumitomoBakeliteBaseYen = 6811;
-const int kKioxiaBaseYen = 8450;
+const int kSumitomoBakeliteBaseYen = 7850;
+const int kKioxiaBaseYen = 9623;
 
 /// 前日比の上限。ランダムウォークはこの幅の外へ出ない。
 const double kMaxDayChangeRatio = 0.03;

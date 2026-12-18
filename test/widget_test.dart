@@ -28,8 +28,8 @@ void main() {
 
   testWidgets('基準価格をスマホ画面に出し、開始で停止に切り替わる', (tester) async {
     await tester.pumpWidget(const GlassesSdkSampleApp());
-    expect(find.text('住友ベークライト 6811円 +0.00%'), findsOneWidget);
-    expect(find.text('キオクシア 8450円 +0.00%'), findsOneWidget);
+    expect(find.text('住友ベークライト 7850円 +0.00%'), findsOneWidget);
+    expect(find.text('キオクシア 9623円 +0.00%'), findsOneWidget);
     expect(find.text('開始'), findsOneWidget);
 
     await tester.tap(find.text('開始'));
@@ -54,7 +54,7 @@ void main() {
     await tester.tap(find.text('グラスを接続'));
     await tester.pumpAndSettle();
     expect(opened, 1);
-    expect(find.text('住友ベークライト 6811円 +0.00%'), findsOneWidget);
+    expect(find.text('住友ベークライト 7850円 +0.00%'), findsOneWidget);
   });
 
   testWidgets('接続エラーを画面に出す', (tester) async {

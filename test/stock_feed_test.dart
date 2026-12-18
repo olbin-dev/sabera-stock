@@ -9,9 +9,9 @@ void main() {
     final feed = StockFeed(random: Random(1));
     expect(
       formatQuoteLine(feed.quotes[0]),
-      '住友ベークライト 6811円 +0.00%',
+      '住友ベークライト 7850円 +0.00%',
     );
-    expect(formatQuoteLine(feed.quotes[1]), 'キオクシア 8450円 +0.00%');
+    expect(formatQuoteLine(feed.quotes[1]), 'キオクシア 9623円 +0.00%');
     expect(feed.quotesWorthSpeaking(), isEmpty);
   });
 

@@ -31,7 +31,7 @@ String formatQuoteSpeech(Quote quote) {
   return '${quote.symbol.name}、${quote.priceYen}円、前日比$direction$magnitudeパーセント';
 }
 
-/// 基準価格から始まるダミー歩み値。3〜5秒ごとに小さく動き、前日比は ±3% に収まる。
+/// 基準価格から始まるダミー歩み値。5秒ごとに小さく動き、前日比は ±3% に収まる。
 class StockFeed {
   StockFeed({Random? random, List<StockSymbol>? symbols})
     : _random = random ?? Random(),
@@ -50,9 +50,7 @@ class StockFeed {
   late List<Quote> quotes;
   late final Map<String, int> _lastSpokenYen;
 
-  Duration nextDelay() {
-    return Duration(milliseconds: 3000 + _random.nextInt(2001));
-  }
+  Duration nextDelay() => kQuoteUpdateInterval;
 
   void step() {
     quotes = [
@@ -77,7 +75,7 @@ class StockFeed {
 
   int _nextPrice(Quote quote) {
     final base = quote.symbol.basePriceYen;
-    final maxStep = max(1, (base * 0.0015).round());
+    final maxStep = maxStepYen(base);
     final delta = _random.nextInt(maxStep * 2 + 1) - maxStep;
     final next = quote.priceYen + delta;
     final low = dayLowYen(base);

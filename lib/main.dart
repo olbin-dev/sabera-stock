@@ -12,11 +12,8 @@ class GlassesSdkSampleApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '株価（ダミー）',
-      theme: ThemeData(
-        colorSchemeSeed: Colors.blue,
-        useMaterial3: true,
-      ),
+      title: '株価チャート',
+      theme: ThemeData(colorSchemeSeed: Colors.blue, useMaterial3: true),
       home: const StockBoardPage(),
     );
   }

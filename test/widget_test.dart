@@ -4,10 +4,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sabera_app_sdk_flutter_sample/main.dart';
+import 'package:sabera_app_sdk_flutter_sample/src/chart_period.dart';
 import 'package:sabera_app_sdk_flutter_sample/src/quote_speaker.dart';
 import 'package:sabera_app_sdk_flutter_sample/src/stock_catalog.dart';
 import 'package:sabera_app_sdk_flutter_sample/src/stock_feed.dart';
+import 'package:sabera_app_sdk_flutter_sample/src/yahoo_chart_client.dart';
 import 'package:sabera_app_sdk_flutter_sample/stock_board_page.dart';
+
+YahooChartClient _fakeChartClient() {
+  return YahooChartClient(
+    loader: (uri) async {
+      final isKioxia = uri.path.contains('285A');
+      final range = uri.queryParameters['range'];
+      final last = isKioxia ? 9623 : 7850;
+      final previous = isKioxia ? 9690 : 7761;
+      final closes =
+          range == '5d'
+              ? [previous, last - 10, last]
+              : range == '1mo'
+              ? [previous - 50, previous, last]
+              : [previous, last];
+      return '''
+{"chart":{"result":[{"meta":{"regularMarketPrice":$last,"chartPreviousClose":$previous},"indicators":{"quote":[{"close":$closes}]}}]}}
+''';
+    },
+  );
+}
 
 class _FakeSpeaker implements QuoteSpeaker {
   final spoken = <String>[];
@@ -71,12 +93,20 @@ void main() {
     final feed = StockFeed(random: Random(1));
     final speaker = _FakeSpeaker();
     await tester.pumpWidget(
-      MaterialApp(home: StockBoardPage(feed: feed, speaker: speaker)),
+      MaterialApp(
+        home: StockBoardPage(
+          feed: feed,
+          speaker: speaker,
+          chartClient: _fakeChartClient(),
+        ),
+      ),
     );
+    await tester.pump();
 
     await tester.tap(find.text('開始'));
     await tester.pump();
     expect(speaker.spoken, ['すみともベークライト、7850円。キオクシア、9623円']);
+    expect(find.text('住友ベークライト 7850円 +1.15%'), findsOneWidget);
 
     final started = [for (final quote in feed.quotes) quote.priceYen];
     await tester.pump(kQuoteUpdateInterval);
@@ -100,6 +130,150 @@ void main() {
     expect(speaker.spoken, hasLength(2));
   });
 
+  testWidgets('接続中に開始するとキャンバスへ株価とチャートを送る', (tester) async {
+    final calls = <MethodCall>[];
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(methods, (
+      call,
+    ) async {
+      calls.add(call);
+      return null;
+    });
+    await tester.pumpWidget(const GlassesSdkSampleApp());
+    await tester.pump();
+    await binding.defaultBinaryMessenger.handlePlatformMessage(
+      connectionChannel,
+      const StandardMethodCodec().encodeSuccessEnvelope({
+        'connected': true,
+        'deviceId': '34:6F:3F:E4:E9:1A',
+        'deviceName': 'SABERA_H16',
+      }),
+      (_) {},
+    );
+    await tester.pump();
+    expect(find.text('グラス接続中: SABERA_H16'), findsOneWidget);
+
+    await tester.tap(find.text('開始'));
+    await tester.pump();
+    expect(
+      calls.map((call) => call.method),
+      containsAll(['sendCanvas', 'sendCanvasImage']),
+    );
+    final texts = (calls
+                .firstWhere((call) => call.method == 'sendCanvas')
+                .arguments['elements']
+            as List)
+        .map((element) => element['text'] as String)
+        .join('\n');
+    expect(texts, contains('住友ベークライト'));
+    expect(texts, contains('キオクシア'));
+    expect(texts, contains('【1日】'));
+    final images =
+        calls.where((call) => call.method == 'sendCanvasImage').toList();
+    expect(images, hasLength(2));
+    expect(images.first.arguments['width'], kChartWidth);
+    expect(images.first.arguments['height'], kChartHeight);
+    expect(
+      images.first.arguments['y'],
+      kQuoteBlockTop + kQuoteTextHeight + 2,
+    );
+    expect(
+      images.last.arguments['y'],
+      kQuoteBlockTop + kQuoteTextHeight + 2 + kQuoteBlockStride,
+    );
+    expect(
+      (images.last.arguments['y'] as int) + kChartHeight,
+      lessThan(kCanvasHeight - 40),
+    );
+
+    calls.clear();
+    await tester.pump(kQuoteUpdateInterval);
+    expect(calls.map((call) => call.method), contains('sendCanvasElements'));
+    expect(calls.map((call) => call.method), isNot(contains('sendCanvas')));
+  });
+
+  testWidgets('タップするとチャート期間が1日から5日へ変わる', (tester) async {
+    final feed = StockFeed(random: Random(1));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StockBoardPage(feed: feed, chartClient: _fakeChartClient()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('1日'), findsWidgets);
+
+    await binding.defaultBinaryMessenger.handlePlatformMessage(
+      gestureChannel,
+      const StandardMethodCodec().encodeSuccessEnvelope({'type': 'SINGLE_TAP'}),
+      (_) {},
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('表示中: 5日チャート'), findsOneWidget);
+    expect(ChartPeriod.day1.next, ChartPeriod.day5);
+
+    await tester.pump(const Duration(milliseconds: 400));
+    await binding.defaultBinaryMessenger.handlePlatformMessage(
+      gestureChannel,
+      const StandardMethodCodec().encodeSuccessEnvelope({'type': 'DOUBLE_TAP'}),
+      (_) {},
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('表示中: 30日チャート'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('接続中のタップは期間見出しをグラスへ送る', (tester) async {
+    final calls = <MethodCall>[];
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(methods, (
+      call,
+    ) async {
+      calls.add(call);
+      return null;
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StockBoardPage(
+          feed: StockFeed(random: Random(1)),
+          chartClient: _fakeChartClient(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await binding.defaultBinaryMessenger.handlePlatformMessage(
+      connectionChannel,
+      const StandardMethodCodec().encodeSuccessEnvelope({
+        'connected': true,
+        'deviceId': '34:6F:3F:E4:E9:1A',
+        'deviceName': 'SABERA_H16',
+      }),
+      (_) {},
+    );
+    await tester.pump();
+    await tester.tap(find.text('開始'));
+    await tester.pump();
+    calls.clear();
+
+    await binding.defaultBinaryMessenger.handlePlatformMessage(
+      gestureChannel,
+      const StandardMethodCodec().encodeSuccessEnvelope({'type': 'SINGLE_TAP'}),
+      (_) {},
+    );
+    await tester.pump();
+    await tester.pump();
+    final texts = calls
+        .where(
+          (call) =>
+              call.method == 'sendCanvas' || call.method == 'sendCanvasElements',
+        )
+        .expand((call) => call.arguments['elements'] as List)
+        .map((element) => element['text'] as String)
+        .join('\n');
+    expect(texts, contains('【5日】'));
+    expect(find.textContaining('表示中: 5日チャート'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
   testWidgets('グラス未接続でも接続ボタンから選択ダイアログを開ける', (tester) async {
     var opened = 0;
     binding.defaultBinaryMessenger.setMockMethodCallHandler(methods, (
@@ -110,6 +284,7 @@ void main() {
       return null;
     });
     await tester.pumpWidget(const GlassesSdkSampleApp());
+    await tester.scrollUntilVisible(find.text('グラスを接続'), 300);
     await tester.tap(find.text('グラスを接続'));
     await tester.pumpAndSettle();
     expect(opened, 1);
@@ -121,9 +296,11 @@ void main() {
       throw PlatformException(code: 'SCAN_ERROR', message: 'Bluetooth is off');
     });
     await tester.pumpWidget(const GlassesSdkSampleApp());
+    await tester.scrollUntilVisible(find.text('グラスを接続'), 300);
     await tester.tap(find.text('グラスを接続'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Bluetooth is off'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('グラスを接続'), 300);
     expect(find.text('グラスを接続'), findsOneWidget);
   });
 }

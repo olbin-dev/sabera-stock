@@ -128,8 +128,9 @@ final class GlassesSdkPlugin: NSObject, FlutterPlugin {
       }
       manager.disconnect(
         glassClient: currentClient, completionHandler: completion(result, code: "DISCONNECT_ERROR"))
-    case "enterHomePage", "enterTeleprompterPage", "enterTranslatePage",
-      "sendTeleprompterContent", "sendAIContent", "sendTranslateContent", "sendTranslateLanguage":
+    case "enterHomePage", "enterTeleprompterPage", "enterTranslatePage", "enterEmptyScreenPage",
+      "sendTeleprompterContent", "sendEmptyScreenContent", "sendAIContent", "sendTranslateContent",
+      "sendTranslateLanguage", "sendCanvas", "sendCanvasElements", "sendCanvasImage", "closeCanvas":
       guard let commandManager else {
         result(FlutterError(code: "NOT_CONNECTED", message: "No device connected", details: nil))
         return
@@ -138,8 +139,11 @@ final class GlassesSdkPlugin: NSObject, FlutterPlugin {
       case "enterHomePage": commandManager.enterHomePage()
       case "enterTeleprompterPage": commandManager.enterTeleprompterPage()
       case "enterTranslatePage": commandManager.enterTranslatePage()
+      case "enterEmptyScreenPage": commandManager.enterEmptyScreenPage()
       case "sendTeleprompterContent":
         commandManager.sendTeleprompterContent(content: arguments["content"] as? String ?? "")
+      case "sendEmptyScreenContent":
+        commandManager.sendEmptyScreenContent(content: arguments["content"] as? String ?? "")
       case "sendAIContent":
         commandManager.sendAiChatText(text: arguments["content"] as? String ?? "")
       case "sendTranslateContent":
@@ -148,6 +152,35 @@ final class GlassesSdkPlugin: NSObject, FlutterPlugin {
         commandManager.sendTranslateLanguage(
           source: arguments["source"] as? String ?? "", target: arguments["target"] as? String ?? ""
         )
+      case "sendCanvas", "sendCanvasElements":
+        let raw = arguments["elements"] as? [[String: Any]] ?? []
+        let elements = raw.map { item in
+          CommandManager.CanvasElement(
+            id: Int32(item["id"] as? Int ?? 0),
+            x: Int32(item["x"] as? Int ?? 0),
+            y: Int32(item["y"] as? Int ?? 0),
+            width: Int32(item["width"] as? Int ?? 0),
+            height: Int32(item["height"] as? Int ?? 0),
+            text: item["text"] as? String ?? ""
+          )
+        }
+        if call.method == "sendCanvas" {
+          commandManager.sendCanvas(elements: elements)
+        } else {
+          commandManager.sendCanvasElements(elements: elements)
+        }
+      case "sendCanvasImage":
+        let data = (arguments["grayscale"] as? FlutterStandardTypedData)?.data ?? Data()
+        commandManager.sendCanvasImage(
+          id: Int32(arguments["id"] as? Int ?? 0),
+          x: Int32(arguments["x"] as? Int ?? 0),
+          y: Int32(arguments["y"] as? Int ?? 0),
+          width: Int32(arguments["width"] as? Int ?? 0),
+          height: Int32(arguments["height"] as? Int ?? 0),
+          grayscale: data
+        )
+      case "closeCanvas":
+        commandManager.closeCanvas()
       default: break
       }
       result(nil)

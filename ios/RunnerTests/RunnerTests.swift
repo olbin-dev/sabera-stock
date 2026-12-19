@@ -12,8 +12,9 @@ final class RunnerTests: XCTestCase {
   func testCommandsFailWhenDisconnected() {
     let plugin = GlassesSdkPlugin()
     for method in [
-      "enterHomePage", "enterTeleprompterPage", "enterTranslatePage",
-      "sendTeleprompterContent", "sendAIContent", "sendTranslateContent", "sendTranslateLanguage",
+      "enterHomePage", "enterTeleprompterPage", "enterTranslatePage", "enterEmptyScreenPage",
+      "sendTeleprompterContent", "sendEmptyScreenContent", "sendAIContent", "sendTranslateContent",
+      "sendTranslateLanguage", "sendCanvas", "sendCanvasElements", "sendCanvasImage", "closeCanvas",
     ] {
       var replies = 0
       plugin.handle(FlutterMethodCall(methodName: method, arguments: nil)) { result in
@@ -73,8 +74,9 @@ final class RunnerTests: XCTestCase {
     plugin.updateConnection(
       GlassClientDummy(deviceName: nil, deviceIdentifier: "test-device", shouldFail: false))
     for method in [
-      "enterHomePage", "enterTeleprompterPage", "enterTranslatePage",
-      "sendTeleprompterContent", "sendAIContent", "sendTranslateContent", "sendTranslateLanguage",
+      "enterHomePage", "enterTeleprompterPage", "enterTranslatePage", "enterEmptyScreenPage",
+      "sendTeleprompterContent", "sendEmptyScreenContent", "sendAIContent", "sendTranslateContent",
+      "sendTranslateLanguage", "sendCanvas", "sendCanvasElements", "sendCanvasImage", "closeCanvas",
     ] {
       let call = FlutterMethodCall(
         methodName: method, arguments: ["content": "こんにちは", "source": "ENG", "target": "JPN"])

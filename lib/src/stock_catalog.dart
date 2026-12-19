@@ -14,6 +14,19 @@ const Duration kQuoteUpdateInterval = Duration(seconds: 5);
 /// 読み上げ間隔。開始直後に1回読んだあと、この間隔で現在値を読む。
 const Duration kSpeechInterval = Duration(seconds: 30);
 
+/// グラスのキャンバス寸法。左上が原点。
+const int kCanvasWidth = 576;
+const int kCanvasHeight = 360;
+
+/// チャート画像の寸法。2銘柄分を上寄せで縦に並べる。
+const int kChartWidth = 544;
+const int kChartHeight = 96;
+const int kChartHistoryLength = 48;
+const int kPeriodHeaderHeight = 32;
+const int kQuoteTextHeight = 32;
+const int kQuoteBlockTop = 34;
+const int kQuoteBlockStride = 132;
+
 class StockSymbol {
   final String code;
   final String name;

@@ -62,4 +62,28 @@ void main() {
     expect(formatQuotesSpeech(feed.quotes), 'すみともベークライト、7851円。キオクシア、9620円');
     expect(kSpeechInterval, const Duration(seconds: 30));
   });
+
+  test('歩み値の履歴はチャート用に最大件数まで残る', () {
+    final feed = StockFeed(random: Random(5));
+    expect(feed.histories[0], hasLength(24));
+    expect(feed.histories[0].last, kSumitomoBakeliteBaseYen);
+    for (var i = 0; i < kChartHistoryLength + 5; i++) {
+      feed.step();
+    }
+    expect(feed.histories[0], hasLength(kChartHistoryLength));
+    expect(feed.histories[0].last, feed.quotes[0].priceYen);
+  });
+
+  test('取得した終値をチャート履歴へ載せ替えられる', () {
+    final feed = StockFeed(random: Random(1));
+    feed.applySeries(
+      index: 0,
+      priceYen: 7850,
+      previousCloseYen: 7761,
+      closes: const [7761, 7800, 7850],
+    );
+    expect(feed.quotes[0].priceYen, 7850);
+    expect(feed.quotes[0].changeRatio, closeTo((7850 - 7761) / 7761, 0.0001));
+    expect(feed.histories[0], [7761, 7800, 7850]);
+  });
 }

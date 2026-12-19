@@ -28,6 +28,7 @@ class GlassesSdkPlugin(private val activity: Activity) :
     // EventChannel sinks
     private var connectionSink: EventChannel.EventSink? = null
     private var gestureSink: EventChannel.EventSink? = null
+    private val pendingGestures = mutableListOf<String>()
 
     // Collection jobs
     private var connectionJob: Job? = null
@@ -48,11 +49,15 @@ class GlassesSdkPlugin(private val activity: Activity) :
         connectionJob?.cancel()
         connectionJob = scope.launch {
             manager.connectedDevice.collect { client ->
+                val sameClient =
+                    currentClient?.deviceIdentifier == client?.deviceIdentifier
                 currentClient = client
 
                 if (client != null) {
-                    commandManager = client.createCommandManager()
-                    startGestureMonitoring()
+                    if (!sameClient || commandManager == null) {
+                        commandManager = client.createCommandManager()
+                        startGestureMonitoring()
+                    }
                 } else {
                     gestureJob?.cancel()
                     commandManager = null
@@ -71,13 +76,22 @@ class GlassesSdkPlugin(private val activity: Activity) :
         }
     }
 
+    private fun emitGesture(type: String) {
+        val sink = gestureSink
+        if (sink != null) {
+            sink.success(mapOf("type" to type))
+        } else {
+            pendingGestures.add(type)
+        }
+    }
+
     private fun startGestureMonitoring() {
         gestureJob?.cancel()
         val cm = commandManager ?: return
         gestureJob = scope.launch {
             cm.gestureEvents.collect { gesture ->
                 withContext(Dispatchers.Main) {
-                    gestureSink?.success(mapOf("type" to gesture.name))
+                    emitGesture(gesture.name)
                 }
             }
         }
@@ -146,11 +160,16 @@ class GlassesSdkPlugin(private val activity: Activity) :
             "enterHomePage" -> runCommand(result) { it.enterHomePage() }
             "enterTeleprompterPage" -> runCommand(result) { it.enterTeleprompterPage() }
             "enterTranslatePage" -> runCommand(result) { it.enterTranslatePage() }
+            "enterEmptyScreenPage" -> runCommand(result) { it.enterEmptyScreenPage() }
 
             // Content sending
             "sendTeleprompterContent" -> {
                 val content = call.argument<String>("content") ?: ""
                 runCommand(result) { it.sendTeleprompterContent(content) }
+            }
+            "sendEmptyScreenContent" -> {
+                val content = call.argument<String>("content") ?: ""
+                runCommand(result) { it.sendEmptyScreenContent(content) }
             }
             "sendAIContent" -> {
                 val content = call.argument<String>("content") ?: ""
@@ -165,6 +184,43 @@ class GlassesSdkPlugin(private val activity: Activity) :
                 val target = call.argument<String>("target") ?: ""
                 runCommand(result) { it.sendTranslateLanguage(source, target) }
             }
+            "sendCanvas", "sendCanvasElements" -> {
+                val raw = call.argument<List<Map<String, Any?>>>("elements").orEmpty()
+                val elements =
+                    raw.map { item ->
+                        CommandManager.CanvasElement(
+                            id = (item["id"] as Number).toInt(),
+                            x = (item["x"] as Number).toInt(),
+                            y = (item["y"] as Number).toInt(),
+                            width = (item["width"] as Number).toInt(),
+                            height = (item["height"] as Number).toInt(),
+                            text = item["text"] as? String ?: "",
+                        )
+                    }
+                if (call.method == "sendCanvas") {
+                    runCommand(result) { it.sendCanvas(elements) }
+                } else {
+                    runCommand(result) { it.sendCanvasElements(elements) }
+                }
+            }
+            "sendCanvasImage" -> {
+                val grayscale = call.argument<ByteArray>("grayscale")
+                if (grayscale == null) {
+                    result.error("INVALID_ARGS", "grayscale is required", null)
+                    return
+                }
+                runCommand(result) {
+                    it.sendCanvasImage(
+                        id = call.argument<Int>("id") ?: 0,
+                        x = call.argument<Int>("x") ?: 0,
+                        y = call.argument<Int>("y") ?: 0,
+                        width = call.argument<Int>("width") ?: 0,
+                        height = call.argument<Int>("height") ?: 0,
+                        grayscale = grayscale,
+                    )
+                }
+            }
+            "closeCanvas" -> runCommand(result) { it.closeCanvas() }
 
             else -> result.notImplemented()
         }
@@ -205,6 +261,12 @@ class GlassesSdkPlugin(private val activity: Activity) :
         object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
                 gestureSink = events
+                if (events == null) return
+                val queued = pendingGestures.toList()
+                pendingGestures.clear()
+                for (type in queued) {
+                    events.success(mapOf("type" to type))
+                }
             }
 
             override fun onCancel(arguments: Any?) {

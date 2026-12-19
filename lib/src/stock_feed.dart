@@ -5,11 +5,17 @@ import 'stock_catalog.dart';
 class Quote {
   final StockSymbol symbol;
   final int priceYen;
+  final int? previousCloseYen;
 
-  const Quote({required this.symbol, required this.priceYen});
+  const Quote({
+    required this.symbol,
+    required this.priceYen,
+    this.previousCloseYen,
+  });
 
-  double get changeRatio =>
-      (priceYen - symbol.basePriceYen) / symbol.basePriceYen;
+  int get baselineYen => previousCloseYen ?? symbol.basePriceYen;
+
+  double get changeRatio => (priceYen - baselineYen) / baselineYen;
 }
 
 /// 「銘柄名 現在値円 前日比%」
@@ -41,19 +47,34 @@ class StockFeed {
       for (final symbol in _symbols)
         Quote(symbol: symbol, priceYen: symbol.basePriceYen),
     ];
+    histories = [
+      for (final quote in quotes) _seedHistory(quote.symbol.basePriceYen),
+    ];
   }
 
   final Random _random;
   final List<StockSymbol> _symbols;
   late List<Quote> quotes;
+  late List<List<int>> histories;
 
   Duration nextDelay() => kQuoteUpdateInterval;
 
   void step() {
     quotes = [
       for (final quote in quotes)
-        Quote(symbol: quote.symbol, priceYen: _nextPrice(quote)),
+        Quote(
+          symbol: quote.symbol,
+          priceYen: _nextPrice(quote),
+          previousCloseYen: quote.previousCloseYen,
+        ),
     ];
+    for (var i = 0; i < quotes.length; i++) {
+      final next = [...histories[i], quotes[i].priceYen];
+      histories[i] =
+          next.length <= kChartHistoryLength
+              ? next
+              : next.sublist(next.length - kChartHistoryLength);
+    }
   }
 
   int _nextPrice(Quote quote) {
@@ -64,5 +85,40 @@ class StockFeed {
     final low = dayLowYen(base);
     final high = dayHighYen(base);
     return next.clamp(low, high);
+  }
+
+  void applySeries({
+    required int index,
+    required int priceYen,
+    required int previousCloseYen,
+    required List<int> closes,
+  }) {
+    quotes = [
+      for (var i = 0; i < quotes.length; i++)
+        if (i == index)
+          Quote(
+            symbol: quotes[i].symbol,
+            priceYen: priceYen,
+            previousCloseYen: previousCloseYen,
+          )
+        else
+          quotes[i],
+    ];
+    histories[index] = List<int>.from(closes);
+  }
+
+  List<int> _seedHistory(int basePriceYen) {
+    final history = <int>[basePriceYen];
+    var price = basePriceYen;
+    final maxStep = maxStepYen(basePriceYen);
+    final low = dayLowYen(basePriceYen);
+    final high = dayHighYen(basePriceYen);
+    for (var i = 1; i < 24; i++) {
+      final delta = _random.nextInt(maxStep * 2 + 1) - maxStep;
+      price = (price + delta).clamp(low, high);
+      history.add(price);
+    }
+    history[history.length - 1] = basePriceYen;
+    return history;
   }
 }

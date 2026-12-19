@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 
 import 'gesture_type.dart';
@@ -11,34 +13,36 @@ class GlassesSdk {
   static final instance = GlassesSdk._();
 
   static const _method = MethodChannel('jp.jig.glasses.sdk/glasses');
-  static const _connectionEvent =
-      EventChannel('jp.jig.glasses.sdk/connectionState');
-  static const _gestureEvent =
-      EventChannel('jp.jig.glasses.sdk/gestureEvents');
+  static const _connectionEvent = EventChannel(
+    'jp.jig.glasses.sdk/connectionState',
+  );
+  static const _gestureEvent = EventChannel('jp.jig.glasses.sdk/gestureEvents');
 
   Stream<GlassConnectionState>? _connectionStateStream;
+  Stream<GestureType>? _gestureEventsStream;
 
   Stream<GlassConnectionState> get connectionState {
     _connectionStateStream ??= _connectionEvent
         .receiveBroadcastStream()
         .map(
-          (event) => GlassConnectionState.fromMap(
-            event as Map<dynamic, dynamic>,
-          ),
+          (event) =>
+              GlassConnectionState.fromMap(event as Map<dynamic, dynamic>),
         )
         .handleError((_) => GlassConnectionState.disconnected);
     return _connectionStateStream!;
   }
 
   Stream<GestureType> get gestureEvents {
-    return _gestureEvent
+    _gestureEventsStream ??= _gestureEvent
         .receiveBroadcastStream()
         .map(
-          (event) =>
-              GestureType.fromString((event as Map<dynamic, dynamic>)['type'] as String?),
+          (event) => GestureType.fromString(
+            (event as Map<dynamic, dynamic>)['type'] as String?,
+          ),
         )
         .where((e) => e != null)
         .cast<GestureType>();
+    return _gestureEventsStream!;
   }
 
   Future<void> initialize({bool isProd = true}) async {
@@ -70,10 +74,14 @@ class GlassesSdk {
       _method.invokeMethod('enterTeleprompterPage');
   Future<void> enterTranslatePage() =>
       _method.invokeMethod('enterTranslatePage');
+  Future<void> enterEmptyScreenPage() =>
+      _method.invokeMethod('enterEmptyScreenPage');
 
   // Content sending
   Future<void> sendTeleprompterContent(String content) =>
       _method.invokeMethod('sendTeleprompterContent', {'content': content});
+  Future<void> sendEmptyScreenContent(String content) =>
+      _method.invokeMethod('sendEmptyScreenContent', {'content': content});
   Future<void> sendAIContent(String content) =>
       _method.invokeMethod('sendAIContent', {'content': content});
   Future<void> sendTranslateContent(String content) =>
@@ -85,4 +93,28 @@ class GlassesSdk {
     'source': source,
     'target': target,
   });
+
+  Future<void> sendCanvas(List<Map<String, Object>> elements) =>
+      _method.invokeMethod('sendCanvas', {'elements': elements});
+
+  Future<void> sendCanvasElements(List<Map<String, Object>> elements) =>
+      _method.invokeMethod('sendCanvasElements', {'elements': elements});
+
+  Future<void> sendCanvasImage({
+    required int id,
+    required int x,
+    required int y,
+    required int width,
+    required int height,
+    required Uint8List grayscale,
+  }) => _method.invokeMethod('sendCanvasImage', {
+    'id': id,
+    'x': x,
+    'y': y,
+    'width': width,
+    'height': height,
+    'grayscale': grayscale,
+  });
+
+  Future<void> closeCanvas() => _method.invokeMethod('closeCanvas');
 }
